@@ -3,22 +3,34 @@ from transformers import pipeline
 
 st.set_page_config(page_title="NER API", layout="centered")
 st.title("NER API")
-st.caption("Модель: dslim/distilbert-NER")
+st.caption("Распознавание именованных сущностей (английский / русский)")
+
+model_choice = st.selectbox(
+    "Выберите модель / язык",
+    ["Английский (distilbert-NER)", "Русский (bert-base-NER-Russian)"]
+)
 
 @st.cache_resource
-def get_ner():
-    return pipeline(
-        "ner",
-        model="dslim/distilbert-NER",
-        aggregation_strategy="first",
-    )
+def get_ner_en():
+    return pipeline("ner", model="dslim/distilbert-NER", aggregation_strategy="first")
 
-text = st.text_area("Введите текст", "Elon Musk founded SpaceX in California.")
+@st.cache_resource
+def get_ner_ru():
+    return pipeline("ner", model="Gherman/bert-base-NER-Russian", aggregation_strategy="first")
+
+if model_choice == "Английский (distilbert-NER)":
+    ner = get_ner_en()
+    default_text = "Elon Musk founded SpaceX in California."
+else:
+    ner = get_ner_ru()
+    default_text = "Меня зовут Сергей Иванович, я из Москвы."
+
+text = st.text_area("Введите текст", default_text)
 
 if st.button("Извлечь сущности"):
     if text.strip():
         with st.spinner("Извлечение..."):
-            entities = get_ner()(text)
+            entities = ner(text)
 
         merged = []
         for e in entities:
