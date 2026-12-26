@@ -3,5 +3,7 @@ torch
 fastapi
 uvicorn[standard]
 transformers
+sherpa-onnx
+numpy
 pytest
 httpx

@@ -1,53 +1,77 @@
+from datetime import date
+
 import streamlit as st
-from transformers import pipeline
 
-st.set_page_config(page_title="NER API", layout="centered")
-st.title("NER API")
-st.caption("Распознавание именованных сущностей (английский / русский)")
+from analytics import AS_OF, PEOPLE, analyze
+from ner import extract, load_model
+from speech import load_recognizer, transcribe
 
-model_choice = st.selectbox(
-    "Выберите модель / язык",
-    ["Английский (distilbert-NER)", "Русский (bert-base-NER-Russian)"]
+EXAMPLES = {
+    "ru": "Иван летит в Санкт-Петербург",
+    "en": "Elon Musk founded SpaceX in California.",
+}
+LABELS = {"ru": "Русский (bert-base-NER-Russian)", "en": "Английский (distilbert-NER)"}
+
+st.set_page_config(page_title="NER: имена и поездки", layout="centered")
+st.title("Имена и поездки")
+st.caption("ИИ находит в тексте или речи имена и места, а справочник подсказывает, куда человек ездил")
+
+get_ner = st.cache_resource(load_model, show_spinner="Загружаю языковую модель...")
+get_recognizer = st.cache_resource(load_recognizer, show_spinner="Загружаю модель распознавания речи...")
+
+st.info(
+    f"**Аналитика поездок есть по {len(PEOPLE)} вымышленным людям: {', '.join(PEOPLE)}.** "
+    "Упомяните любого из них, и приложение покажет его поездки за последний год. "
+    "Для остальных имён текст просто разбирается на сущности."
 )
 
-@st.cache_resource
-def get_ner_en():
-    return pipeline("ner", model="dslim/distilbert-NER", aggregation_strategy="first")
+lang = st.selectbox("Язык / модель", list(LABELS), format_func=LABELS.get)
+key = f"text_{lang}"
+st.session_state.setdefault(key, EXAMPLES[lang])
+run = False
 
-@st.cache_resource
-def get_ner_ru():
-    return pipeline("ner", model="Gherman/bert-base-NER-Russian", aggregation_strategy="first")
-
-if model_choice == "Английский (distilbert-NER)":
-    ner = get_ner_en()
-    default_text = "Elon Musk founded SpaceX in California."
-else:
-    ner = get_ner_ru()
-    default_text = "Меня зовут Сергей Иванович, я из Москвы."
-
-text = st.text_area("Введите текст", default_text)
-
-if st.button("Извлечь сущности"):
-    if text.strip():
-        with st.spinner("Извлечение..."):
-            entities = ner(text)
-
-        merged = []
-        for e in entities:
-            w = e["word"]
-            if w.startswith("##") and merged and merged[-1]["type"] == e["entity_group"]:
-                merged[-1]["word"] += w[2:]
-                merged[-1]["score"] = round(min(merged[-1]["score"], float(e["score"])), 3)
-            else:
-                merged.append({
-                    "word": w.replace("##", ""),
-                    "type": e["entity_group"],
-                    "score": round(float(e["score"]), 3),
-                })
-
-        if merged:
-            st.json(merged)
+if lang == "ru":
+    audio = st.audio_input("Надиктуйте фразу (до 25 секунд)")
+    # Каждую запись распознаём один раз, чтобы не затирать правки пользователя.
+    if audio and audio.file_id != st.session_state.get("audio_id"):
+        st.session_state["audio_id"] = audio.file_id
+        try:
+            spoken = transcribe(get_recognizer(), audio)
+        except ValueError as error:
+            st.warning(str(error))
         else:
-            st.info("Сущности не найдены")
+            if spoken:
+                st.session_state[key] = spoken
+                run = True
+            else:
+                st.warning("Речь не распознана, попробуйте ещё раз.")
+
+text = st.text_area("Или введите текст", key=key)
+run = st.button("Извлечь сущности", type="primary") or run
+
+if run and not text.strip():
+    st.warning("Введите текст")
+elif run:
+    with st.spinner("Извлечение..."):
+        entities = extract(get_ner(lang), text)
+
+    for person in analyze(entities, text):
+        st.subheader(f"Поездки: {person['name']}")
+        *answers, total = person["summary"]
+        for line in answers:
+            st.success(line)
+        st.write(total)
+        st.dataframe(
+            [{"Дата": f"{date.fromisoformat(v['date']):%d.%m.%Y}", "Город": v["city"]} for v in person["visits"]],
+            hide_index=True,
+        )
+        st.caption(f"Тестовые данные, период: год до {AS_OF:%d.%m.%Y}")
+
+    st.subheader("Найденные сущности")
+    if entities:
+        st.dataframe(
+            [{"Фрагмент": e["word"], "Тип": e["type"], "Уверенность": e["score"]} for e in entities],
+            hide_index=True,
+        )
     else:
-        st.warning("Введите текст")
+        st.info("Сущности не найдены")
