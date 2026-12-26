@@ -6,11 +6,7 @@ from analytics import AS_OF, PEOPLE, analyze
 from ner import extract, load_model
 from speech import load_recognizer, transcribe
 
-EXAMPLES = {
-    "ru": "Иван летит в Санкт-Петербург",
-    "en": "Elon Musk founded SpaceX in California.",
-}
-LABELS = {"ru": "Русский (bert-base-NER-Russian)", "en": "Английский (distilbert-NER)"}
+EXAMPLE = "Иван летит в Санкт-Петербург"
 
 st.set_page_config(page_title="NER: имена и поездки", layout="centered")
 st.title("Имена и поездки")
@@ -25,35 +21,32 @@ st.info(
     "Для остальных имён текст просто разбирается на сущности."
 )
 
-lang = st.selectbox("Язык / модель", list(LABELS), format_func=LABELS.get)
-key = f"text_{lang}"
-st.session_state.setdefault(key, EXAMPLES[lang])
+st.session_state.setdefault("text", EXAMPLE)
 run = False
 
-if lang == "ru":
-    audio = st.audio_input("Надиктуйте фразу (до 25 секунд)")
-    # Каждую запись распознаём один раз, чтобы не затирать правки пользователя.
-    if audio and audio.file_id != st.session_state.get("audio_id"):
-        st.session_state["audio_id"] = audio.file_id
-        try:
-            spoken = transcribe(get_recognizer(), audio)
-        except ValueError as error:
-            st.warning(str(error))
+audio = st.audio_input("Надиктуйте фразу (до 25 секунд)")
+# Каждую запись распознаём один раз, чтобы не затирать правки пользователя.
+if audio and audio.file_id != st.session_state.get("audio_id"):
+    st.session_state["audio_id"] = audio.file_id
+    try:
+        spoken = transcribe(get_recognizer(), audio)
+    except ValueError as error:
+        st.warning(str(error))
+    else:
+        if spoken:
+            st.session_state["text"] = spoken
+            run = True
         else:
-            if spoken:
-                st.session_state[key] = spoken
-                run = True
-            else:
-                st.warning("Речь не распознана, попробуйте ещё раз.")
+            st.warning("Речь не распознана, попробуйте ещё раз.")
 
-text = st.text_area("Или введите текст", key=key)
+text = st.text_area("Или введите текст", key="text")
 run = st.button("Извлечь сущности", type="primary") or run
 
 if run and not text.strip():
     st.warning("Введите текст")
 elif run:
     with st.spinner("Извлечение..."):
-        entities = extract(get_ner(lang), text)
+        entities = extract(get_ner(), text)
 
     for person in analyze(entities, text):
         st.subheader(f"Поездки: {person['name']}")

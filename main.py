@@ -1,5 +1,4 @@
 from functools import lru_cache
-from typing import Literal
 
 from fastapi import FastAPI
 from pydantic import BaseModel
@@ -15,7 +14,6 @@ get_ner = lru_cache(load_model)
 
 class Item(BaseModel):
     text: str
-    lang: Literal["ru", "en"] = "en"
 
 
 @app.get("/")
@@ -30,5 +28,5 @@ def health():
 
 @app.post("/extract")
 def extract_entities(item: Item):
-    entities = extract(get_ner(item.lang), item.text)
+    entities = extract(get_ner(), item.text)
     return {"text": item.text, "entities": entities, "analytics": analyze(entities, item.text)}

@@ -6,8 +6,6 @@ from datetime import date, timedelta
 from pathlib import Path
 
 DATA = Path(__file__).parent / "data"
-NAME_TYPES = {"FIRST_NAME", "PER"}
-CITY_TYPES = {"CITY", "LOC"}
 
 
 def _norm(word):
@@ -58,13 +56,13 @@ def analyze(entities, text):
     for e in entities:
         # Город ищем среди всех сущностей: модель иногда принимает «Питер» за имя.
         city = _lookup(e["word"], "city")
-        person = _lookup(e["word"], "person") if e["type"] in NAME_TYPES else None
+        person = _lookup(e["word"], "person") if e["type"] == "FIRST_NAME" else None
         where = _sentence(text, e["start"])
         if city:
             cities.append((where, city))
         elif person:
             people.setdefault(person, set()).add(where)
-        elif e["type"] in CITY_TYPES:
+        elif e["type"] == "CITY":
             unknown.append((where, e["word"]))
 
     def near(items, places):

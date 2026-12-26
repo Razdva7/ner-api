@@ -1,20 +1,17 @@
-"""Работа с NER-моделями. Общий модуль для веб-интерфейса и API."""
+"""Поиск имён и мест в тексте. Общий модуль для веб-интерфейса и API."""
 from transformers import pipeline
 
-MODELS = {
-    "ru": "Gherman/bert-base-NER-Russian",
-    "en": "dslim/distilbert-NER",
-}
+MODEL = "Gherman/bert-base-NER-Russian"
 
-# Составные названия («Нижний Новгород») русская модель отдаёт по словам,
+# Составные названия («Нижний Новгород») модель отдаёт по словам,
 # поэтому соседние фрагменты этих типов склеиваются через пробел.
 PLACE_TYPES = {"COUNTRY", "REGION", "CITY", "DISTRICT", "STREET", "HOUSE"}
 
 
-def load_model(lang):
+def load_model():
     # stride: текст длиннее 512 токенов обрабатывается по частям с перекрытием,
     # а не обрезается молча.
-    return pipeline("ner", model=MODELS[lang], aggregation_strategy="first", stride=128)
+    return pipeline("ner", model=MODEL, aggregation_strategy="first", stride=128)
 
 
 def extract(ner, text):

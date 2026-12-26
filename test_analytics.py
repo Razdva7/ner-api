@@ -48,7 +48,7 @@ def test_cities_are_not_mixed_between_people():
 
 
 def test_split_city_is_merged():
-    # Реальный ответ русской модели: «Санкт», «-», «петербург» тремя сущностями.
+    # Реальный ответ модели: «Санкт», «-», «петербург» тремя сущностями.
     raw = [("Иван", "FIRST_NAME", 0, 4), ("Санкт", "CITY", 13, 18), ("-", "CITY", 18, 19), ("петербург", "CITY", 19, 28)]
     model = lambda _: [{"word": w, "entity_group": t, "start": s, "end": e, "score": 0.9} for w, t, s, e in raw]
     assert [e["word"] for e in extract(model, "Иван летит в Санкт-петербург")] == ["Иван", "Санкт-петербург"]
